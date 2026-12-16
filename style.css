@@ -1326,6 +1326,13 @@ p {
   margin-top: 2.5rem;
 }
 
+.reviews-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
 /* Live Google reviews (filled in by index.js from /api/reviews) */
 .reviews-source {
   margin-top: 1rem;
