@@ -1,0 +1,16 @@
+.git
+.gitignore
+.assetsignore
+.DS_Store
+.claude
+.impeccable
+.superpowers
+.wrangler
+node_modules
+worker
+wrangler.jsonc
+*.md
+documents
+New Images
+Claude outputs
+SintaCoffee

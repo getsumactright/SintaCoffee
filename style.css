@@ -1326,6 +1326,27 @@ p {
   margin-top: 2.5rem;
 }
 
+/* Live Google reviews (filled in by index.js from /api/reviews) */
+.reviews-source {
+  margin-top: 1rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.review-stars svg.is-empty {
+  opacity: 0.25;
+}
+
+a.review-name {
+  text-decoration: none;
+}
+
+a.review-name:hover,
+a.review-name:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 
 /* --- Gallery Strip Section --- */
 .gallery-section {

@@ -386,15 +386,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const reviewTrack = document.getElementById('reviewsTrack');
   const reviewPrevBtn = document.getElementById('reviewPrev');
   const reviewNextBtn = document.getElementById('reviewNext');
-  const reviewDotBtns = document.querySelectorAll('.review-dot');
+  const reviewIndicators = document.querySelector('.review-indicators');
 
   if (reviewTrack && reviewPrevBtn && reviewNextBtn) {
     let currentReview = 0;
-    const totalReviews = reviewTrack.children.length;
+    const totalReviews = () => reviewTrack.children.length;
+    const reviewDots = () => reviewIndicators ? reviewIndicators.querySelectorAll('.review-dot') : [];
     const prefersReducedMotionReviews = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function goToReview(index) {
-      currentReview = Math.max(0, Math.min(index, totalReviews - 1));
+      currentReview = Math.max(0, Math.min(index, totalReviews() - 1));
       reviewTrack.scrollTo({
         left: currentReview * reviewTrack.offsetWidth,
         behavior: prefersReducedMotionReviews ? 'instant' : 'smooth'
@@ -404,8 +405,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function syncReviewUI() {
       reviewPrevBtn.disabled = currentReview === 0;
-      reviewNextBtn.disabled = currentReview === totalReviews - 1;
-      reviewDotBtns.forEach((dot, i) => {
+      reviewNextBtn.disabled = currentReview >= totalReviews() - 1;
+      reviewDots().forEach((dot, i) => {
         const isActive = i === currentReview;
         dot.classList.toggle('active', isActive);
         dot.setAttribute('aria-selected', String(isActive));
@@ -415,9 +416,12 @@ document.addEventListener('DOMContentLoaded', () => {
     reviewPrevBtn.addEventListener('click', () => goToReview(currentReview - 1));
     reviewNextBtn.addEventListener('click', () => goToReview(currentReview + 1));
 
-    reviewDotBtns.forEach((dot, i) => {
-      dot.addEventListener('click', () => goToReview(i));
-    });
+    if (reviewIndicators) {
+      reviewIndicators.addEventListener('click', (e) => {
+        const dot = e.target.closest('.review-dot');
+        if (dot) goToReview(Number(dot.dataset.slide));
+      });
+    }
 
     // Sync indicators when user swipes natively
     let reviewScrollTimer;
@@ -434,5 +438,117 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Initialize
     syncReviewUI();
+
+    // --- 8b. Live Google reviews ---
+    // The hand-written cards above stay as the fallback; if /api/reviews answers with
+    // reviews, they replace the cards and the rating badges show Google's live numbers.
+    loadGoogleReviews().then((data) => {
+      if (!data) return;
+      currentReview = 0;
+      reviewTrack.scrollLeft = 0;
+      syncReviewUI();
+    });
+  }
+
+  async function loadGoogleReviews() {
+    if (location.protocol === 'file:') return null;
+    let data;
+    try {
+      const res = await fetch('/api/reviews', { headers: { Accept: 'application/json' } });
+      if (!res.ok) return null;
+      data = await res.json();
+    } catch {
+      return null;
+    }
+
+    const rating = typeof data.rating === 'number' ? data.rating.toFixed(1) : null;
+    if (rating && typeof data.count === 'number') {
+      const label = `${rating} on Google · ${data.count} review${data.count === 1 ? '' : 's'}`;
+      document.querySelectorAll('[data-google-rating]').forEach((el) => { el.textContent = label; });
+      document.querySelectorAll('[data-google-chip]').forEach((el) => { el.textContent = `${rating} Reviews`; });
+    }
+    if (data.mapsUrl) {
+      document.querySelectorAll('[data-google-maps-link]').forEach((a) => { a.href = data.mapsUrl; });
+    }
+
+    const reviews = Array.isArray(data.reviews) ? data.reviews : [];
+    if (!reviewTrack || !reviews.length) return null;
+
+    const starPath = 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z';
+    const svgNS = 'http://www.w3.org/2000/svg';
+
+    const cards = reviews.map((r) => {
+      const card = document.createElement('div');
+      card.className = 'review-card';
+
+      const stars = document.createElement('div');
+      stars.className = 'review-stars';
+      const score = Math.round(r.rating || 5);
+      stars.setAttribute('aria-label', `Rated ${score} out of 5 stars`);
+      for (let i = 0; i < 5; i++) {
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'currentColor');
+        svg.setAttribute('aria-hidden', 'true');
+        if (i >= score) svg.classList.add('is-empty');
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', starPath);
+        svg.appendChild(path);
+        stars.appendChild(svg);
+      }
+      card.appendChild(stars);
+
+      const paragraphs = String(r.text).split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
+      paragraphs.forEach((text, i) => {
+        const p = document.createElement('p');
+        p.className = 'review-quote';
+        const open = i === 0 ? '“' : '';
+        const close = i === paragraphs.length - 1 ? '”' : '';
+        p.textContent = open + text.replace(/\s*\n\s*/g, ' ') + close;
+        card.appendChild(p);
+      });
+
+      const author = document.createElement('div');
+      author.className = 'review-author';
+      const name = document.createElement(r.authorUrl ? 'a' : 'span');
+      name.className = 'review-name';
+      name.textContent = r.author;
+      if (r.authorUrl) {
+        name.href = r.authorUrl;
+        name.target = '_blank';
+        name.rel = 'noopener noreferrer';
+      }
+      const when = document.createElement('span');
+      when.className = 'review-tag';
+      when.textContent = r.when || 'Google review';
+      author.append(name, when);
+      card.appendChild(author);
+      return card;
+    });
+    reviewTrack.replaceChildren(...cards);
+
+    if (reviewIndicators) {
+      const dots = reviews.map((r, i) => {
+        const first = String(r.author).split(/\s+/)[0] || `Review ${i + 1}`;
+        const dot = document.createElement('button');
+        dot.className = 'review-dot';
+        dot.dataset.slide = String(i);
+        dot.setAttribute('role', 'tab');
+        dot.setAttribute('aria-selected', 'false');
+        dot.setAttribute('aria-label', `${r.author}'s review`);
+        const pip = document.createElement('span');
+        pip.className = 'dot-pip';
+        pip.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span');
+        label.className = 'dot-label';
+        label.textContent = first;
+        dot.append(pip, label);
+        return dot;
+      });
+      reviewIndicators.replaceChildren(...dots);
+    }
+
+    document.querySelectorAll('[data-google-source]').forEach((el) => { el.hidden = false; });
+    return data;
   }
 });

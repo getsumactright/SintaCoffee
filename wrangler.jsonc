@@ -1,0 +1,21 @@
+{
+  // Live on sintacoffeeco.com via Workers Builds (deploys on every push to main).
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sintacoffee",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-10",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "kv_namespaces": [
+    { "binding": "REVIEWS", "id": "7c12c0a15ea74c29b46b2225a8f3ef2f" }
+  ],
+  "triggers": { "crons": ["17 13 * * *"] },
+  "vars": {
+    "PLACE_QUERY": "Sinta Coffee Co.",
+    "MIN_RATING": "4"
+  },
+  "observability": { "enabled": true }
+}
