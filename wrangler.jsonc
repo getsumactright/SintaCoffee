@@ -14,7 +14,7 @@
   ],
   "triggers": { "crons": ["17 13 * * *"] },
   "vars": {
-    "PLACE_QUERY": "Sinta Coffee Co.",
+    "PLACE_ID": "ChIJw7F9uPkHcGURmDBFGBICW54",
     "MIN_RATING": "4"
   },
   "observability": { "enabled": true }

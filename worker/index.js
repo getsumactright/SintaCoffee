@@ -2,12 +2,10 @@
 //
 // Secrets / vars (Cloudflare → Worker → Settings → Variables and secrets):
 //   GOOGLE_PLACES_KEY  secret, Google Places API (New) key            — required
-//   PLACE_ID           optional; otherwise looked up once from PLACE_QUERY and remembered
-//   PLACE_QUERY        text used to find the listing (default "Sinta Coffee Co.")
+//   PLACE_ID           Google Place ID of the Sinta Coffee Co. listing (set in wrangler.jsonc)
 //   MIN_RATING         lowest star rating shown on the site (default 4)
 
 const CACHE_KEY = 'reviews:v1';
-const PLACE_ID_KEY = 'place-id';
 const FRESH_MS = 12 * 60 * 60 * 1000; // refetch from Google at most twice a day
 const PLACES = 'https://places.googleapis.com/v1';
 
@@ -25,7 +23,9 @@ export default {
 };
 
 async function reviewsResponse(env, ctx) {
-  const cached = await env.REVIEWS.get(CACHE_KEY, 'json');
+  const stored = await env.REVIEWS.get(CACHE_KEY, 'json');
+  // Ignore anything cached for a different listing (e.g. after PLACE_ID changes).
+  const cached = stored && stored.place?.id === env.PLACE_ID ? stored : null;
 
   if (cached) {
     const age = Date.now() - Date.parse(cached.fetchedAt);
@@ -46,7 +46,8 @@ async function reviewsResponse(env, ctx) {
 
 async function refresh(env) {
   if (!env.GOOGLE_PLACES_KEY) throw new Error('GOOGLE_PLACES_KEY is not set');
-  const placeId = await resolvePlaceId(env);
+  if (!env.PLACE_ID) throw new Error('PLACE_ID is not set');
+  const placeId = env.PLACE_ID;
 
   const res = await fetch(`${PLACES}/places/${encodeURIComponent(placeId)}?languageCode=en`, {
     headers: {
@@ -75,27 +76,6 @@ async function refresh(env) {
 
   await env.REVIEWS.put(CACHE_KEY, JSON.stringify(data));
   return data;
-}
-
-async function resolvePlaceId(env) {
-  if (env.PLACE_ID) return env.PLACE_ID;
-  const remembered = await env.REVIEWS.get(PLACE_ID_KEY);
-  if (remembered) return remembered;
-
-  const res = await fetch(`${PLACES}/places:searchText`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Goog-Api-Key': env.GOOGLE_PLACES_KEY,
-      'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress',
-    },
-    body: JSON.stringify({ textQuery: env.PLACE_QUERY || 'Sinta Coffee Co.', pageSize: 1 }),
-  });
-  if (!res.ok) throw new Error(`text search ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const id = (await res.json()).places?.[0]?.id;
-  if (!id) throw new Error('no Google listing matched PLACE_QUERY');
-  await env.REVIEWS.put(PLACE_ID_KEY, id);
-  return id;
 }
 
 // What the page receives: only reviews with text, at or above MIN_RATING.
